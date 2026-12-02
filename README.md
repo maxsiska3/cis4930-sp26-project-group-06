@@ -1,6 +1,113 @@
 # cis4930-sp26-project-group-06
 CIS 4930 Data Mining Project: Investigating whether fixing class imbalance improves rare and unseen attack detection in network intrusion systems.
 
+Team: Max Siska, Mateo Linares, Chloe Brady, Sam Shields (Group 06, Fall 2026).
+
+## How to run everything (one command)
+
+### 1. Requirements
+
+- Python 3.11 or newer (tested with Python 3.14 on macOS and Windows 11)
+- Libraries: numpy, pandas, scikit-learn (1.7+), imbalanced-learn (0.14+), XGBoost, SciPy (1.13+), matplotlib
+
+```bash
+python3 -m pip install -r requirements.txt -r requirements-e6.txt
+```
+
+On macOS, XGBoost also needs the OpenMP runtime: install [Homebrew](https://brew.sh), then run `brew install libomp`.
+
+### 2. Data
+
+Download the two official UNSW-NB15 partition files from the
+[UNSW-NB15 dataset page](https://research.unsw.edu.au/projects/unsw-nb15-dataset)
+and put them in a `data/` folder in the project root:
+
+```
+data/UNSW_NB15_training-set.csv   (175,341 rows)
+data/UNSW_NB15_testing-set.csv    (82,332 rows)
+```
+
+The `data/` and `results/` folders are not in the repository (see `.gitignore`).
+
+### 3. Run
+
+```bash
+python3 run_all.py           # full run with the settings used in the report, about 6-7 hours
+python3 run_all.py --list    # show the steps and time estimates without running anything
+```
+
+`run_all.py` checks that the data and libraries are present, prints an estimated
+total time, then runs every step in order: preprocessing, E1, E6, E2, E3, E4,
+E5, and finally `make_report_figures.py`, which builds the summary tables and
+figures used in the report from the saved results. Each experiment prints its own progress lines (for example
+`[26/130] multiclass decision_tree / smote_enn fold 1: ok`), and after each step
+`run_all.py` prints how long it took and an updated estimate for the rest.
+
+All experiment scripts save results as they go and skip finished
+configurations, so if the full run is interrupted, running the same command
+again continues where it stopped. Time estimates are from a 10-12 core laptop
+(Apple M2 Pro, 16 GB RAM); expect different times on other machines.
+
+### 4. Outputs
+
+| Step | Results | Figures |
+|---|---|---|
+| Preprocessing | `processed/` (cleaned train/test CSVs, `preprocess_report.txt`) | |
+| E1 imbalance benchmark | `results/e1/summary.csv`, `family_summary.csv`, `fold_results.csv` | `results/e1/figures/` |
+| E6 significance tests | `results/e6/comparisons.csv`, `E6_SUMMARY.md` | |
+| E2 rare-family thresholds | `results/e2_raw.csv`, `results/e2_rest*.csv` | `results/e2_rest_random_forest.png` |
+| E3 leave-one-attack-out | `results/e3_leave_one_out.csv` | `figures/e3_unseen_recall.png`, `figures/e3_tradeoff.png` |
+| E4 transfer matrix | `results/e4_transfer.csv`, `results/e4_transfer_coverage.csv` | `results/e4_transfer_*.png` |
+| E5 rule extraction | `results/e5_*.csv`, `results/e5_rules/` | `figures/e5_*.png` |
+| Report tables and figures | `results/report_tables/` (Table 2, E2 test results, E6 consistency) | `figures/report_e1_tradeoff.png` (Fig. 1), `figures/report_e2_counts.png` (Fig. 2) |
+
+Report figure map: Fig. 1 and 2 come from `make_report_figures.py`, Fig. 3 is
+`figures/e3_tradeoff.png`, Fig. 4 is `results/e4_transfer_random_forest_none.png`
+and Fig. 5 is `figures/e5_synthetic_leaves.png`. Tables 4 and 5 are printed by
+E3 and E5 and saved in their results CSVs.
+
+### Notes on the full run
+
+- E1 and E6 use multiclass (family-label) training, which is what the report analyzes.
+- E2 uses the random forest with one subsampling seed. SMOTE on family labels
+  needs a lot of memory, and on a 16 GB laptop the run was killed by the
+  operating system during Backdoor, so SMOTE is applied to Worms and Shellcode
+  only and Backdoor and Analysis run without it (as described in the report).
+- E6 never overwrites existing output. If `results/e6/` already exists, `run_all.py`
+  skips E6; delete that folder to rerun it.
+- `E2_WRITEUP.md` reports a larger E2 grid (all four classifiers and six methods,
+  seed 0). The report's E2 section uses the random-forest run that `run_all.py`
+  reproduces. Both runs reach the same conclusion: detection holds up with very
+  few examples, but naming the family collapses by 5% retention.
+
+### Tests
+
+```bash
+python3 -m unittest -v test_config test_evaluate test_e1 test_e2 test_e4 test_e5 test_e6
+```
+
+### Code sources
+
+The experiment code was written by the team. It uses the public APIs of
+scikit-learn, imbalanced-learn, XGBoost, SciPy and matplotlib. The focal loss follows Lin et al. (2017), and the XGBoost custom-objective interface follows the XGBoost documentation; both are cited in the E1 section below.
+
+We used an AI assistant (Claude) to help draft parts of the code and documentation. All AI-assisted code was reviewed, run and tested by the team.
+
+### Experiment write-ups
+
+| Experiment | Details |
+|---|---|
+| E1 imbalance benchmark | "E1" section below |
+| E2 rare-family thresholds | `E2_WRITEUP.md` |
+| E3 leave-one-attack-out | `E3_WRITEUP.md` |
+| E4 transfer matrix | `E4_WRITEUP.md` |
+| E5 rule extraction | `E5_WRITEUP.md` |
+| E6 significance tests | "E6" section below |
+
+---
+
+Each experiment can also be run on its own. The sections below describe each script's options, protocol and outputs.
+
 ## E2: rare-family thresholds
 
 Run `python e2_rare_family.py` with the official raw CSVs in `data/`.
